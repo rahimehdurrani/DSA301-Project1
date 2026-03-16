@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Turkey Population vs Marriage Rate</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <style>
+    body { font-family: sans-serif; padding: 20px; }
+    .axis text { font-size: 11px; }
+    .axis path, .axis line { stroke: #bbb; }
+    .grid line { stroke: #eee; stroke-dasharray: 3,3; }
+    .grid path { stroke: none; }
+    #legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 10px 0; font-size: 12px; }
+    .leg { display: flex; align-items: center; gap: 5px; }
+    .swatch { width: 12px; height: 12px; border-radius: 2px; }
+    #tooltip { position: absolute; background: #333; color: white; padding: 5px 9px; border-radius: 3px; font-size: 12px; opacity: 0; pointer-events: none; }
+  </style>
+</head>
+<body>
+
+<h2>Population Growth Rate vs Crude Marriage Rate % Change (2008-2024)</h2>
+<p style="font-size:13px;color:#666;">Stacked bars = annual city population growth % &nbsp;|&nbsp; Small bar = marriage rate % change (green=up, red=down)</p>
+<div id="legend"></div>
+<svg id="chart"></svg>
+<div id="tooltip"></div>
+
+<script>
+
+const rawData = [
+  { year:2007, Van:979671,   Mugla:766156,  Adana:2006650, Ankara:4466756, Istanbul:12573836, Izmir:3739353, marriage_rate:9.098 },
+  { year:2008, Van:1004369,  Mugla:791424,  Adana:2026319, Ankara:4548939, Istanbul:12697164, Izmir:3795978, marriage_rate:9.035 },
+  { year:2009, Van:1022310,  Mugla:802381,  Adana:2062226, Ankara:4650802, Istanbul:12915158, Izmir:3868308, marriage_rate:8.214 },
+  { year:2010, Van:1035418,  Mugla:817503,  Adana:2085225, Ankara:4771716, Istanbul:13255685, Izmir:3948848, marriage_rate:7.967 },
+  { year:2011, Van:1022532,  Mugla:838324,  Adana:2108805, Ankara:4890893, Istanbul:13624240, Izmir:3965232, marriage_rate:7.986 },
+  { year:2012, Van:1051975,  Mugla:851145,  Adana:2125635, Ankara:4965542, Istanbul:13854740, Izmir:4005459, marriage_rate:8.031 },
+  { year:2013, Van:1070113,  Mugla:866665,  Adana:2149260, Ankara:5045083, Istanbul:14160467, Izmir:4061074, marriage_rate:7.881 },
+  { year:2014, Van:1085542,  Mugla:894509,  Adana:2165595, Ankara:5150072, Istanbul:14377018, Izmir:4113072, marriage_rate:7.770 },
+  { year:2015, Van:1096397,  Mugla:908877,  Adana:2183167, Ankara:5270575, Istanbul:14657434, Izmir:4168415, marriage_rate:7.709 },
+  { year:2016, Van:1100190,  Mugla:923773,  Adana:2201670, Ankara:5346518, Istanbul:14804116, Izmir:4223545, marriage_rate:7.499 },
+  { year:2017, Van:1106891,  Mugla:938751,  Adana:2216475, Ankara:5445026, Istanbul:15029231, Izmir:4279677, marriage_rate:7.091 },
+  { year:2018, Van:1123784,  Mugla:967487,  Adana:2220125, Ankara:5503985, Istanbul:15067724, Izmir:4320519, marriage_rate:6.810 },
+  { year:2019, Van:1136757,  Mugla:983142,  Adana:2237940, Ankara:5639076, Istanbul:15519267, Izmir:4367251, marriage_rate:6.567 },
+  { year:2020, Van:1149342,  Mugla:1000773, Adana:2258718, Ankara:5663322, Istanbul:15462452, Izmir:4394694, marriage_rate:5.856 },
+  { year:2021, Van:1141015,  Mugla:1021141, Adana:2263373, Ankara:5747325, Istanbul:15840900, Izmir:4425789, marriage_rate:6.692 },
+  { year:2022, Van:1128749,  Mugla:1048185, Adana:2274106, Ankara:5782285, Istanbul:15907951, Izmir:4462056, marriage_rate:6.777 },
+  { year:2023, Van:1127612,  Mugla:1066736, Adana:2270298, Ankara:5803482, Istanbul:15655924, Izmir:4479525, marriage_rate:6.645 },
+  { year:2024, Van:1118087,  Mugla:1081867, Adana:2280484, Ankara:5864049, Istanbul:15701602, Izmir:4493242, marriage_rate:6.646 }
+];
+
+const cities = ['Van','Mugla','Adana','Ankara','Istanbul','Izmir'];
+const colors  = ['#534AB7','#0F6E56','#D85A30','#D4537E','#378ADD','#639922'];
+
+const data = [];
+for (let i = 1; i < rawData.length; i++) {
+  const curr = rawData[i];
+  const prev = rawData[i - 1];
+  const row  = { year: curr.year };
+  let posTotal = 0;
+  let negTotal = 0;
+  cities.forEach(function(c) {
+    row[c] = ((curr[c] - prev[c]) / prev[c]) * 100;
+    if (row[c] >= 0) { row[c + '_base'] = posTotal; posTotal += row[c]; }
+    else             { row[c + '_base'] = negTotal; negTotal += row[c]; }
+  });
+  row.mr = ((curr.marriage_rate - prev.marriage_rate) / prev.marriage_rate) * 100;
+  data.push(row);
+}
+
+const margin = { top: 20, right: 20, bottom: 40, left: 60 };
+const width  = 950 - margin.left - margin.right;
+const height = 440 - margin.top  - margin.bottom;
+
+const svg = d3.select('#chart')
+  .attr('width',  width  + margin.left + margin.right)
+  .attr('height', height + margin.top  + margin.bottom)
+  .append('g')
+  .attr('transform', 'translate(' + margin.left + ',' + margin.top + ')');
+
+const x = d3.scaleBand()
+  .domain(data.map(function(d) { return d.year; }))
+  .range([0, width])
+  .padding(0.2);
+
+const maxStack = d3.max(data, function(d) {
+  return cities.reduce(function(s, c) { return s + Math.max(0, d[c]); }, 0);
+});
+const minVal = d3.min(data, function(d) {
+  return Math.min(d.mr, cities.reduce(function(s, c) { return s + Math.min(0, d[c]); }, 0));
+});
+
+const y = d3.scaleLinear()
+  .domain([minVal - 0.5, maxStack + 0.5])
+  .range([height, 0]);
+
+svg.append('g')
+  .attr('class', 'grid')
+  .call(d3.axisLeft(y).tickSize(-width).tickFormat(''));
+
+svg.append('line')
+  .attr('x1', 0).attr('x2', width)
+  .attr('y1', y(0)).attr('y2', y(0))
+  .attr('stroke', '#999');
+
+svg.append('g')
+  .attr('transform', 'translate(0,' + height + ')')
+  .attr('class', 'axis')
+  .call(d3.axisBottom(x));
+
+svg.append('g')
+  .attr('class', 'axis')
+  .call(d3.axisLeft(y).ticks(8).tickFormat(function(d) { return d.toFixed(1) + '%'; }));
+
+const tip = d3.select('#tooltip');
+
+cities.forEach(function(city, ci) {
+  svg.selectAll('.bar-' + city)
+    .data(data)
+    .enter()
+    .append('rect')
+    .attr('class', 'bar-' + city)
+    .attr('x', function(d) { return x(d.year) + (x.bandwidth() - x.bandwidth() * 0.65) / 2; })
+    .attr('width', x.bandwidth() * 0.65)
+    .attr('fill', colors[ci])
+    .attr('opacity', 0.85)
+    .attr('y', function(d) { return y(d[city + '_base'] + Math.max(0, d[city])); })
+    .attr('height', function(d) { return Math.abs(y(0) - y(Math.abs(d[city]))); })
+    .on('mouseover', function(event, d) {
+      tip.style('opacity', 1).html('<b>' + city + ' ' + d.year + '</b><br>' + d[city].toFixed(2) + '%');
+    })
+    .on('mousemove', function(event) {
+      tip.style('left', (event.pageX + 10) + 'px').style('top', (event.pageY - 28) + 'px');
+    })
+    .on('mouseout', function() { tip.style('opacity', 0); });
+});
+
+svg.selectAll('.bar-mr')
+  .data(data)
+  .enter()
+  .append('rect')
+  .attr('class', 'bar-mr')
+  .attr('x', function(d) { return x(d.year) + x.bandwidth() - x.bandwidth() * 0.28; })
+  .attr('width', x.bandwidth() * 0.28)
+  .attr('y', function(d) { return d.mr >= 0 ? y(d.mr) : y(0); })
+  .attr('height', function(d) { return Math.abs(y(0) - y(Math.abs(d.mr))); })
+  .attr('fill', function(d) { return d.mr >= 0 ? '#27AE60' : '#C0392B'; })
+  .on('mouseover', function(event, d) {
+    tip.style('opacity', 1).html('<b>Marriage rate ' + d.year + '</b><br>' + d.mr.toFixed(2) + '%');
+  })
+  .on('mousemove', function(event) {
+    tip.style('left', (event.pageX + 10) + 'px').style('top', (event.pageY - 28) + 'px');
+  })
+  .on('mouseout', function() { tip.style('opacity', 0); });
+
+const legend = document.getElementById('legend');
+cities.forEach(function(c, i) {
+  legend.innerHTML += '<div class="leg"><div class="swatch" style="background:' + colors[i] + '"></div>' + c + '</div>';
+});
+legend.innerHTML += '<div class="leg"><div class="swatch" style="background:#27AE60"></div>Marriage rate up</div>';
+legend.innerHTML += '<div class="leg"><div class="swatch" style="background:#C0392B"></div>Marriage rate down</div>';
+
+</script>
+</body>
+</html>
